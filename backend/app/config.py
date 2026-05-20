@@ -1,45 +1,72 @@
-# backend/app/config.py
-import os
 from pydantic import BaseModel
+from typing import Optional
+from pathlib import Path
+import os
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+UPLOAD_DIR = STATIC_DIR / "uploads"
+RESULT_DIR = STATIC_DIR / "results"
+DEFAULT_MODEL_PATH = BASE_DIR / "yolo11n.pt"
+ENV_FILE = BASE_DIR / ".env"
+PATH_CONFIG_KEYS = {"STATIC_DIR", "UPLOAD_DIR", "RESULT_DIR", "YOLO_MODEL_PATH"}
+
+
+def resolve_path_value(key: str, value: str) -> str:
+    path = Path(value)
+    if path.is_absolute():
+        return str(path)
+
+    if key == "STATIC_DIR":
+        return str((BASE_DIR / path).resolve())
+
+    if key in {"UPLOAD_DIR", "RESULT_DIR"}:
+        return str((BASE_DIR / path).resolve())
+
+    if key == "YOLO_MODEL_PATH":
+        return str((BASE_DIR / path).resolve())
+
+    return value
+
 
 class Settings(BaseModel):
-    """应用配置类"""
-    
-    # 应用基本信息
-    app_name: str = os.getenv("APP_NAME", "RSOD Detection Platform")
-    app_version: str = os.getenv("APP_VERSION", "1.0.0")
-    debug: bool = os.getenv("DEBUG", "true").lower() in ("true", "1", "yes")
-    
-    # PostgreSQL配置
-    db_host: str = os.getenv("DB_HOST", "localhost")
-    db_port: int = int(os.getenv("DB_PORT", "5432"))
-    db_user: str = os.getenv("DB_USER", "rsod_user")
-    db_password: str = os.getenv("DB_PASSWORD", "rsod_password")
-    db_name: str = os.getenv("DB_NAME", "rsod_db")
-    
-    # Redis配置
-    redis_host: str = os.getenv("REDIS_HOST", "localhost")
-    redis_port: int = int(os.getenv("REDIS_PORT", "6379"))
-    redis_password: str = os.getenv("REDIS_PASSWORD", "")
-    
-    # MinIO配置
-    minio_endpoint: str = os.getenv("MINIO_ENDPOINT", "localhost:9000")
-    minio_access_key: str = os.getenv("MINIO_ACCESS_KEY", "minioadmin")
-    minio_secret_key: str = os.getenv("MINIO_SECRET_KEY", "minioadmin")
-    minio_bucket: str = os.getenv("MINIO_BUCKET", "rsod-bucket")
-    minio_secure: bool = os.getenv("MINIO_SECURE", "false").lower() in ("true", "1", "yes")
-    
-    # YOLO模型配置
-    yolo_model_path: str = os.getenv("YOLO_MODEL_PATH", "models/yolo11n.pt")
-    confidence_threshold: float = float(os.getenv("CONFIDENCE_THRESHOLD", "0.5"))
-    iou_threshold: float = float(os.getenv("IOU_THRESHOLD", "0.45"))
-    
-    # 文件存储配置
-    upload_dir: str = os.getenv("UPLOAD_DIR", "uploads")
-    result_dir: str = os.getenv("RESULT_DIR", "results")
-    
-    # CORS配置
-    cors_origins: list = ["*"]
+    APP_NAME: str = "RSOD Detection Platform"
+    APP_VERSION: str = "1.0.0"
+    DEBUG: bool = True
 
-# 实例化配置对象
-settings = Settings()
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+
+    STATIC_DIR: str = str(STATIC_DIR)
+    UPLOAD_DIR: str = str(UPLOAD_DIR)
+    RESULT_DIR: str = str(RESULT_DIR)
+
+    YOLO_MODEL_PATH: str = str(DEFAULT_MODEL_PATH)
+    CONFIDENCE_THRESHOLD: float = 0.5
+    IOU_THRESHOLD: float = 0.45
+
+    CORS_ORIGINS: list = ["http://localhost:5173", "http://localhost:3000"]
+
+
+def get_settings() -> Settings:
+    settings = Settings()
+
+    env_file = ENV_FILE
+    if env_file.exists():
+        with open(env_file, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    key, value = line.split("=", 1)
+                    if hasattr(settings, key):
+                        try:
+                            if key in PATH_CONFIG_KEYS:
+                                value = resolve_path_value(key, value)
+                            setattr(settings, key, type(getattr(settings, key))(value))
+                        except ValueError:
+                            pass
+
+    return settings
+
+
+settings = get_settings()
